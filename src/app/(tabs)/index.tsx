@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -15,49 +15,13 @@ import {
 } from 'react-native';
 import MapView, { Marker } from '../../components/AppMap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { supabase } from '../../../supabase';
 import { Button, Chip, FiestaGlow, IconButton, SectionLabel, tap } from '../../components/ui/kit';
 import { C, R, S, T, shadow } from '../../constants/design';
 import { alpha, paletaParaFiesta, useColoresFiesta } from '../../utils/colors';
-import { checkIsOwner } from '../../utils/admin';
-
-export interface Evento {
-  id: string | number;
-  titulo: string;
-  lugar: string;
-  direccion?: string | null;
-  latitud: number;
-  longitud: number;
-  fecha_hora: string;
-  hora_fin?: string | null;
-  tiene_cover: boolean;
-  precio_preventa?: string | null;
-  es_byob: boolean;
-  solo_mayores: boolean;
-  emoji?: string;
-  descripcion?: string;
-  tipo_fiesta?: string;
-  info_cover?: string;
-  link_logo?: string;
-  colores?: string[] | null;
-  dinamicas?: string[] | null;
-  generos?: string[] | null;
-  vestimenta?: string | null;
-}
-
-export interface VenueGroup {
-  key: string;
-  lugar: string;
-  latitud: number;
-  longitud: number;
-  eventos: Evento[];
-}
+import { useCartelera } from '../../hooks/useCartelera';
+import { FILTROS_TIEMPO, TIPOS, VenueGroup, textoCover } from '../../utils/fiestas';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-const HORAS_VISIBLE_DESPUES = 5;
-
-type FiltroTipo = 'todos' | 'Antro' | 'Callejoneada' | 'Norteño';
-type FiltroTiempo = 'hoy' | 'semana' | 'mes' | 'todos';
 
 const MAPA_ESTILO_OSCURO = [
   { elementType: 'geometry', stylers: [{ color: '#111118' }] },
@@ -78,66 +42,24 @@ const MAPA_ESTILO_OSCURO = [
   { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3f3f46' }] },
 ];
 
-const FILTROS_TIEMPO: { key: FiltroTiempo; label: string }[] = [
-  { key: 'hoy', label: 'Hoy' },
-  { key: 'semana', label: 'Esta semana' },
-  { key: 'mes', label: 'Este mes' },
-  { key: 'todos', label: 'Todas' },
-];
-
-// Agrupa eventos que estén en el mismo lugar (por nombre normalizado o coordenadas muy cercanas ~35m)
-function agruparEventosPorLugar(eventos: Evento[]): VenueGroup[] {
-  const ordenados = [...eventos].sort(
-    (a, b) => new Date(a.fecha_hora).getTime() - new Date(b.fecha_hora).getTime()
-  );
-  const grupos: VenueGroup[] = [];
-
-  for (const ev of ordenados) {
-    const lat = Number(ev.latitud);
-    const lng = Number(ev.longitud);
-    const nombreNorm = (ev.lugar || '').trim().toLowerCase();
-
-    const existente = grupos.find((g) => {
-      const gNorm = g.lugar.trim().toLowerCase();
-      if (nombreNorm && gNorm === nombreNorm) return true;
-      const dLat = Math.abs(g.latitud - lat);
-      const dLng = Math.abs(g.longitud - lng);
-      return dLat < 0.00035 && dLng < 0.00035;
-    });
-
-    if (existente) {
-      existente.eventos.push(ev);
-    } else {
-      grupos.push({
-        key: `${ev.id}_${nombreNorm}`,
-        lugar: ev.lugar || 'Ubicación',
-        latitud: lat,
-        longitud: lng,
-        eventos: [ev],
-      });
-    }
-  }
-
-  return grupos;
-}
-
 export default function IndexScreen() {
   const insets = useSafeAreaInsets();
-  const [eventos, setEventos] = useState<Evento[]>([]);
-  const [session, setSession] = useState<any>(null);
-  const [esPropietario, setEsPropietario] = useState(false);
+  const {
+    eventosFiltrados,
+    grupos: gruposLugares,
+    estado,
+    reintentar,
+    filtros,
+    cambiarFiltros,
+    session,
+    esPropietario,
+  } = useCartelera();
 
   // Grupo de lugar seleccionado en el mapa + índice de la fiesta activa dentro de ese lugar
   const [selectedGroup, setSelectedGroup] = useState<VenueGroup | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
-  const [searchText, setSearchText] = useState('');
   const [modalFiltros, setModalFiltros] = useState(false);
-
-  const [filtroTiempo, setFiltroTiempo] = useState<FiltroTiempo>('todos');
-  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos');
-  const [soloByob, setSoloByob] = useState(false);
-  const [soloConCover, setSoloConCover] = useState(false);
 
   const cardTranslateY = useRef(new Animated.Value(300)).current;
   const cardOpacity = useRef(new Animated.Value(0)).current;
@@ -145,43 +67,6 @@ export default function IndexScreen() {
   const selectedEvent = selectedGroup?.eventos[selectedIdx] ?? selectedGroup?.eventos[0] ?? null;
   const coloresSelected = useColoresFiesta(selectedEvent);
   const [colorAcento] = coloresSelected;
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      checkIsOwner().then(({ isOwner }) => setEsPropietario(isOwner));
-    });
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      checkIsOwner().then(({ isOwner }) => setEsPropietario(isOwner));
-    });
-
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
-  }, []);
-
-  const fetchEventos = async () => {
-    const limiteTiempo = new Date();
-    limiteTiempo.setHours(limiteTiempo.getHours() - HORAS_VISIBLE_DESPUES);
-
-    const { data, error } = await supabase
-      .from('eventos')
-      .select('*')
-      .gte('fecha_hora', limiteTiempo.toISOString());
-
-    if (!error && data) {
-      setEventos(data);
-    }
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchEventos();
-      checkIsOwner().then(({ isOwner }) => setEsPropietario(isOwner));
-    }, [])
-  );
 
   const openGroup = (group: VenueGroup) => {
     tap();
@@ -197,7 +82,9 @@ export default function IndexScreen() {
     Animated.parallel([
       Animated.timing(cardTranslateY, { toValue: 300, duration: 200, useNativeDriver: true }),
       Animated.timing(cardOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => {
+    ]).start(({ finished }) => {
+      // Si se abrió otro pin a media animación, no hay que vaciar su tarjeta
+      if (!finished) return;
       setSelectedGroup(null);
       setSelectedIdx(0);
     });
@@ -228,70 +115,11 @@ export default function IndexScreen() {
     }
   };
 
-  const renderCoverInfo = (ev: Evento) => {
-    if (!ev.tiene_cover || !ev.info_cover || ev.info_cover === 'Sin Cover') return 'No Cover';
-    if (ev.precio_preventa) return `Preventa $${ev.precio_preventa} · Gral $${ev.info_cover}`;
-    if (ev.info_cover.startsWith('[')) return 'Cover por etapas';
-    return `Cover $${ev.info_cover}`;
-  };
-
-  const eventosFiltrados = useMemo(() => {
-    let lista = eventos;
-
-    if (searchText.trim()) {
-      const q = searchText.trim().toLowerCase();
-      lista = lista.filter(
-        (ev) =>
-          ev.titulo?.toLowerCase().includes(q) ||
-          ev.lugar?.toLowerCase().includes(q) ||
-          ev.tipo_fiesta?.toLowerCase().includes(q) ||
-          ev.generos?.some((g) => g.toLowerCase().includes(q))
-      );
-    }
-
-    if (filtroTiempo !== 'todos') {
-      const ahora = new Date();
-      lista = lista.filter((ev) => {
-        const fechaEv = new Date(ev.fecha_hora);
-        if (filtroTiempo === 'hoy') {
-          return fechaEv.toDateString() === ahora.toDateString();
-        }
-        if (filtroTiempo === 'semana') {
-          const finSemana = new Date(ahora);
-          finSemana.setDate(ahora.getDate() + (7 - ahora.getDay()));
-          return fechaEv <= finSemana;
-        }
-        if (filtroTiempo === 'mes') {
-          return fechaEv.getMonth() === ahora.getMonth() && fechaEv.getFullYear() === ahora.getFullYear();
-        }
-        return true;
-      });
-    }
-
-    if (filtroTipo !== 'todos') {
-      lista = lista.filter((ev) => ev.tipo_fiesta === filtroTipo);
-    }
-
-    if (soloByob) {
-      lista = lista.filter((ev) => ev.es_byob);
-    }
-
-    if (soloConCover) {
-      lista = lista.filter((ev) => ev.tiene_cover);
-    }
-
-    return lista;
-  }, [eventos, searchText, filtroTiempo, filtroTipo, soloByob, soloConCover]);
-
-  const gruposLugares = useMemo(() => agruparEventosPorLugar(eventosFiltrados), [eventosFiltrados]);
-
-  const filtrosActivos = filtroTipo !== 'todos' || soloByob || soloConCover;
+  const filtrosActivos = filtros.tipo !== 'todos' || filtros.soloByob || filtros.soloConCover;
 
   const limpiarFiltros = () => {
     tap();
-    setFiltroTipo('todos');
-    setSoloByob(false);
-    setSoloConCover(false);
+    cambiarFiltros({ tipo: 'todos', soloByob: false, soloConCover: false });
   };
 
   const topOffset = insets.top + 10;
@@ -373,12 +201,12 @@ export default function IndexScreen() {
             style={styles.searchInput}
             placeholder="Buscar fiestas, lugares, música..."
             placeholderTextColor={C.textFaint}
-            value={searchText}
-            onChangeText={setSearchText}
+            value={filtros.texto}
+            onChangeText={(texto) => cambiarFiltros({ texto })}
             returnKeyType="search"
           />
-          {searchText.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchText('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          {filtros.texto.length > 0 && (
+            <TouchableOpacity onPress={() => cambiarFiltros({ texto: '' })} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close-circle" size={18} color={C.textMuted} />
             </TouchableOpacity>
           )}
@@ -418,17 +246,19 @@ export default function IndexScreen() {
       >
         <View style={styles.counterBadge}>
           <View style={styles.liveDot} />
-          <Text style={styles.counterText}>{eventosFiltrados.length} activas</Text>
+          <Text style={styles.counterText}>
+            {estado === 'cargando' ? 'Cargando…' : `${eventosFiltrados.length} activas`}
+          </Text>
         </View>
         {FILTROS_TIEMPO.map((f) => {
-          const active = filtroTiempo === f.key;
+          const active = filtros.tiempo === f.key;
           return (
             <TouchableOpacity
               key={f.key}
               style={[styles.tiempoChip, active && styles.tiempoChipActivo]}
               onPress={() => {
                 tap();
-                setFiltroTiempo(f.key);
+                cambiarFiltros({ tiempo: f.key });
               }}
               activeOpacity={0.75}
             >
@@ -439,6 +269,16 @@ export default function IndexScreen() {
           );
         })}
       </ScrollView>
+
+      {estado === 'error' && (
+        <View style={[styles.errorBox, { top: topOffset + 108 }]}>
+          <Ionicons name="cloud-offline-outline" size={20} color={C.warning} />
+          <Text style={[T.caption, { color: C.text, flex: 1 }]}>
+            No pudimos cargar las fiestas. Revisa tu internet.
+          </Text>
+          <Button title="Reintentar" small onPress={reintentar} />
+        </View>
+      )}
 
       {/* Tarjeta inferior con carrusel cuando el lugar tiene varias fiestas */}
       <Animated.View
@@ -532,7 +372,7 @@ export default function IndexScreen() {
                       icon="flame"
                     />
                     <Chip
-                      label={renderCoverInfo(selectedEvent)}
+                      label={textoCover(selectedEvent)}
                       color={selectedEvent.tiene_cover ? C.success : C.brand2}
                       icon="cash-outline"
                     />
@@ -580,7 +420,7 @@ export default function IndexScreen() {
                 icon="arrow-forward"
                 color={colorAcento}
                 onPress={() => {
-                  router.push(`./fiesta/${selectedEvent.id}`);
+                  router.push(`/fiesta/${selectedEvent.id}`);
                 }}
                 style={{ marginTop: S.md }}
               />
@@ -600,15 +440,15 @@ export default function IndexScreen() {
 
             <SectionLabel>Tipo de fiesta</SectionLabel>
             <View style={styles.filtrosTiposRow}>
-              {(['todos', 'Antro', 'Callejoneada', 'Norteño'] as FiltroTipo[]).map((tipo) => {
-                const active = filtroTipo === tipo;
+              {TIPOS.map((tipo) => {
+                const active = filtros.tipo === tipo;
                 return (
                   <TouchableOpacity
                     key={tipo}
                     style={[styles.filtroChip, active && styles.filtroChipActivo]}
                     onPress={() => {
                       tap();
-                      setFiltroTipo(tipo);
+                      cambiarFiltros({ tipo });
                     }}
                     activeOpacity={0.7}
                   >
@@ -624,15 +464,15 @@ export default function IndexScreen() {
               style={styles.filtrosSwitchRow}
               onPress={() => {
                 tap();
-                setSoloByob(!soloByob);
+                cambiarFiltros({ soloByob: !filtros.soloByob });
               }}
               activeOpacity={0.7}
             >
               <Text style={T.bodyStrong}>🍺 Solo BYOB (Se permite descorche)</Text>
               <Ionicons
-                name={soloByob ? 'checkbox' : 'square-outline'}
+                name={filtros.soloByob ? 'checkbox' : 'square-outline'}
                 size={24}
-                color={soloByob ? C.brand : C.textMuted}
+                color={filtros.soloByob ? C.brand : C.textMuted}
               />
             </TouchableOpacity>
 
@@ -640,15 +480,15 @@ export default function IndexScreen() {
               style={styles.filtrosSwitchRow}
               onPress={() => {
                 tap();
-                setSoloConCover(!soloConCover);
+                cambiarFiltros({ soloConCover: !filtros.soloConCover });
               }}
               activeOpacity={0.7}
             >
               <Text style={T.bodyStrong}>💵 Solo con Cover</Text>
               <Ionicons
-                name={soloConCover ? 'checkbox' : 'square-outline'}
+                name={filtros.soloConCover ? 'checkbox' : 'square-outline'}
                 size={24}
-                color={soloConCover ? C.brand : C.textMuted}
+                color={filtros.soloConCover ? C.brand : C.textMuted}
               />
             </TouchableOpacity>
 
@@ -779,6 +619,21 @@ const styles = StyleSheet.create({
   },
   tiempoChipText: { color: C.textMuted, fontSize: 12, fontWeight: '700' },
   tiempoChipTextActivo: { color: '#fff' },
+
+  errorBox: {
+    position: 'absolute',
+    left: S.lg,
+    right: S.lg,
+    zIndex: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: S.sm,
+    padding: S.md,
+    borderRadius: R.lg,
+    borderWidth: 1,
+    borderColor: C.borderStrong,
+    backgroundColor: C.surface,
+  },
 
   pinWrapper: {
     alignItems: 'center',

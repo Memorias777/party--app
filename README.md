@@ -2,6 +2,33 @@
 
 Aplicación móvil universal para descubrir eventos, fiestas y vida nocturna en Zacatecas. Desarrollada con [Expo](https://expo.dev) y React Native.
 
+## Mapa del código (léeme antes de moverle)
+
+| Qué | Dónde |
+| --- | --- |
+| Reglas: filtros, fechas, cover, agrupar por lugar | `src/utils/fiestas.ts` (probado en `tests/`) |
+| Datos del mapa y la cartelera | `src/hooks/useCartelera.ts` |
+| Datos de una fiesta: avisos, chat, permisos | `src/hooks/useSalaFiesta.ts` |
+| Diseño de la **app** | archivos `.tsx` normales, colores en `src/constants/design.ts` |
+| Diseño de la **web** | archivos `.web.tsx`, `src/web/` y `src/web/web.css` |
+
+La app y la web comparten datos, pero cada una tiene su diseño: cambiar un `.web.tsx` o `web.css`
+no afecta a la app.
+
+Después de cualquier cambio corre `npm run check`: revisa tipos y corre las pruebas.
+
+### Publicar la web
+
+`npm run build:web` genera la carpeta `dist/`. El hosting debe servir `/fiesta/lo-que-sea` con el
+archivo `dist/fiesta/[id].html`; si no, los enlaces compartidos dan 404.
+
+Cuando tengas la dirección final, ponla en `.env` y en `eas.json` como `EXPO_PUBLIC_WEB_URL`. Así los
+enlaces que se comparten desde la app se abren en el navegador aunque la persona no tenga la app.
+
+El mapa web usa MapLibre, OpenFreeMap y relieve de AWS. Es gratis y no lleva API key.
+
+---
+
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 ## Get started

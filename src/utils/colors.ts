@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../../supabase';
 
 // -----------------------------------------------------------------------
 // Colores de cada fiesta.
@@ -164,7 +163,7 @@ export async function extraerColoresDeImagen(url: string): Promise<string[] | nu
 
 /**
  * Hook: devuelve la paleta de la fiesta. Si tiene logo pero no colores
- * guardados, los extrae y (si se puede) los guarda en Supabase.
+ * guardados, los extrae solo para mostrarlos (se guardan al editar la fiesta).
  */
 export function useColoresFiesta(evento?: EventoColor | null): string[] {
   const [paleta, setPaleta] = useState(() => paletaParaFiesta(evento ?? undefined));
@@ -178,10 +177,6 @@ export function useColoresFiesta(evento?: EventoColor | null): string[] {
     extraerColoresDeImagen(evento.link_logo).then((p) => {
       if (!vivo || !p) return;
       setPaleta(p);
-      if (evento.id) {
-        // Auto-migración: se guarda una vez (si RLS lo permite; si no, se ignora)
-        supabase.from('eventos').update({ colores: p }).eq('id', evento.id).then(() => {});
-      }
     });
     return () => {
       vivo = false;

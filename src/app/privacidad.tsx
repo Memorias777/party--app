@@ -4,6 +4,7 @@ import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, FiestaGlow, IconButton, ScreenHeader, SectionLabel } from '../components/ui/kit';
 import { C, S, T } from '../constants/design';
+import { volver } from '../utils/navegacion';
 
 export default function PrivacidadScreen() {
   const insets = useSafeAreaInsets();
@@ -16,7 +17,7 @@ export default function PrivacidadScreen() {
       <ScreenHeader
         title="Política de Privacidad"
         subtitle="party! · Zacatecas Party App"
-        right={<IconButton name="close" onPress={() => router.back()} />}
+        right={<IconButton name="close" onPress={volver} />}
       />
 
       <ScrollView
@@ -64,7 +65,9 @@ export default function PrivacidadScreen() {
             • <Text style={T.bodyStrong}>Supabase:</Text> Proveedor de base de datos segura y autenticación
             cifrada.{'\n'}
             • <Text style={T.bodyStrong}>Google Maps SDK:</Text> Utilizado para mostrar la ubicación de los
-            eventos en el mapa.
+            eventos en el mapa de la app.{'\n'}
+            • <Text style={T.bodyStrong}>OpenFreeMap y Amazon Web Services:</Text> Sirven las calles y el
+            relieve del mapa en la versión web.
           </Text>
 
           <SectionLabel style={styles.section}>4. Eliminación de cuenta y datos</SectionLabel>

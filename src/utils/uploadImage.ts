@@ -62,7 +62,9 @@ export async function seleccionarYSubirImagen(bucket: string = 'fotos-fiestas'):
     const asset = result.assets[0];
     const uri = asset.uri;
 
-    const fileExt = uri.split('.').pop()?.toLowerCase() || 'jpg';
+    // En web la uri es "data:image/png;base64,...": la extensión sale del tipo, no de la uri
+    const mime = asset.mimeType || 'image/jpeg';
+    const fileExt = (mime.split('/')[1] || 'jpeg').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '');
     const fileName = `img_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
 
     let fileData: ArrayBuffer | Blob;
@@ -77,7 +79,7 @@ export async function seleccionarYSubirImagen(bucket: string = 'fotos-fiestas'):
     const { error: uploadError } = await supabase.storage
         .from(bucket)
         .upload(fileName, fileData, {
-            contentType: asset.mimeType || `image/${fileExt}`,
+            contentType: mime,
             upsert: true,
         });
 

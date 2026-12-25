@@ -147,6 +147,7 @@ export default function HistorialScreen() {
       const inicializar = async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
+          setUserId(null);
           setCargando(false);
           setHistorial([]);
           return;
@@ -203,7 +204,7 @@ export default function HistorialScreen() {
       ) : (
         <FlatList
           data={historial}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           renderItem={({ item }) => (
             <HistorialTicketCard item={item} onAbrirFotos={abrirFotos} />
           )}

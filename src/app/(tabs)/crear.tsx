@@ -1,12 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
-  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -19,6 +17,7 @@ import MapView, { Marker } from '../../components/AppMap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../../supabase';
 import ConfirmModal from '../../components/ConfirmModal';
+import SelectorFecha from '../../components/SelectorFecha';
 import { useToast } from '../../components/Toast';
 import {
   Button,
@@ -39,6 +38,7 @@ import {
   paletaParaFiesta,
   useColoresFiesta,
 } from '../../utils/colors';
+import { CENTRO_ZACATECAS, HORAS_VISIBLE_DESPUES, coordenadasDe } from '../../utils/fiestas';
 import { seleccionarYSubirImagen } from '../../utils/uploadImage';
 
 const TIPOS_FIESTA = [
@@ -83,7 +83,7 @@ const FORM_VACIO = {
   lugar: '',
   direccion: '',
   tipoSeleccionado: TIPOS_FIESTA[0],
-  coordenadas: { latitud: 22.7709, longitud: -102.5832 },
+  coordenadas: CENTRO_ZACATECAS,
   fechaHora: new Date(),
   horaFin: '03:00 AM',
   tieneCover: false,
@@ -258,15 +258,17 @@ function ListaFiestas({
   const insets = useSafeAreaInsets();
   const [fiestas, setFiestas] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(false);
 
   const cargarFiestas = useCallback(async () => {
     setCargando(true);
-    const { data, error } = await supabase
+    const { data, error: errorCarga } = await supabase
       .from('eventos')
       .select('*')
       .order('fecha_hora', { ascending: false });
 
-    if (!error && data) {
+    setError(Boolean(errorCarga));
+    if (data) {
       setFiestas(data);
     }
     setCargando(false);
@@ -302,8 +304,12 @@ function ListaFiestas({
         <View style={styles.centerContent}>
           <EmptyState
             icon="sparkles-outline"
-            title="Aún no hay fiestas publicadas"
-            message="Sube el primer evento y sus colores se extraerán automáticamente del logo."
+            title={error ? 'No pudimos cargar tus fiestas' : 'Aún no hay fiestas publicadas'}
+            message={
+              error
+                ? 'Revisa tu internet y vuelve a entrar.'
+                : 'Sube el primer evento y sus colores se extraerán automáticamente del logo.'
+            }
           />
         </View>
       ) : (
@@ -350,8 +356,6 @@ function FormularioFiesta({
   const [coordenadas, setCoordenadas] = useState(FORM_VACIO.coordenadas);
   const [fechaHora, setFechaHora] = useState(new Date());
   const [horaFin, setHoraFin] = useState(FORM_VACIO.horaFin);
-  const [pickerMode, setPickerMode] = useState<'date' | 'time'>('date');
-  const [mostrarPicker, setMostrarPicker] = useState(false);
 
   const [tieneCover, setTieneCover] = useState(FORM_VACIO.tieneCover);
   const [esPorEtapas, setEsPorEtapas] = useState(FORM_VACIO.esPorEtapas);
@@ -427,8 +431,7 @@ function FormularioFiesta({
         unicas.push({
           lugar: row.lugar,
           direccion: row.direccion || '',
-          latitud: Number(row.latitud) || 22.7709,
-          longitud: Number(row.longitud) || -102.5832,
+          ...(coordenadasDe(row) ?? CENTRO_ZACATECAS),
           link_logo: row.link_logo || null,
           colores: Array.isArray(row.colores) ? row.colores : null,
           tipo_fiesta: row.tipo_fiesta || 'Antro',
@@ -469,7 +472,7 @@ function FormularioFiesta({
         setDescripcion(data.descripcion ?? '');
         setLugar(data.lugar ?? '');
         setDireccion(data.direccion ?? '');
-        setCoordenadas({ latitud: Number(data.latitud), longitud: Number(data.longitud) });
+        setCoordenadas(coordenadasDe(data) ?? CENTRO_ZACATECAS);
         setFechaHora(new Date(data.fecha_hora));
         setHoraFin(data.hora_fin ?? '03:00 AM');
         setTieneCover(!!data.tiene_cover);
@@ -552,17 +555,6 @@ function FormularioFiesta({
     }
   };
 
-  const onChangeFecha = (_event: any, selectedDate?: Date) => {
-    setMostrarPicker(Platform.OS === 'ios');
-    if (selectedDate) setFechaHora(selectedDate);
-  };
-
-  const abrirPicker = (mode: 'date' | 'time') => {
-    tap();
-    setPickerMode(mode);
-    setMostrarPicker(true);
-  };
-
   const toggleGenero = (gen: string) => {
     tap();
     setGeneros((prev) =>
@@ -608,11 +600,21 @@ function FormularioFiesta({
       return;
     }
 
+    const etapasValidas = etapas.filter((e) => String(e.precio ?? '').trim());
+    if (tieneCover && esPorEtapas && !etapasValidas.length) {
+      showToast('Agrega el precio de al menos una fase.', 'error');
+      return;
+    }
+    if (!esEdicion && fechaHora.getTime() < Date.now() - HORAS_VISIBLE_DESPUES * 3600000) {
+      showToast('Esa fecha ya pasó', 'error', 'La fiesta no aparecería en el mapa.');
+      return;
+    }
+
     setPublicando(true);
 
     const infoCover = tieneCover
       ? esPorEtapas
-        ? JSON.stringify(etapas)
+        ? JSON.stringify(etapasValidas)
         : precioUnico.trim()
       : 'Sin Cover';
 
@@ -645,28 +647,43 @@ function FormularioFiesta({
 
     const ejecutarGuardado = async (payload: Record<string, any>) => {
       if (esEdicion && idEdicion) {
-        return await supabase.from('eventos').update(payload).eq('id', idEdicion);
+        return await supabase.from('eventos').update(payload).eq('id', idEdicion).select('id');
       } else {
         return await supabase
           .from('eventos')
-          .insert([{ ...payload, creador_id: userId }]);
+          .insert([{ ...payload, creador_id: userId }])
+          .select('id');
       }
     };
 
-    let { error: errorDB } = await ejecutarGuardado(payloadExtendido);
+    let guardadoParcial = false;
+    let { data: filas, error: errorDB } = await ejecutarGuardado(payloadExtendido);
 
     // Si aún no has corrido la migración SQL de las columnas nuevas, guarda con las columnas base para no bloquear
-    if (errorDB && /column|schema cache/i.test(String(errorDB.message || ''))) {
+    if (errorDB && ['PGRST204', '42703'].includes(errorDB.code)) {
+      guardadoParcial = true;
       const retry = await ejecutarGuardado(payloadBase);
       errorDB = retry.error;
+      filas = retry.data;
     }
 
     setPublicando(false);
 
     if (errorDB) {
       showToast('No se pudo guardar', 'error', errorDB.message);
+    } else if (!filas?.length) {
+      // Sin permiso, la base no marca error: simplemente no cambia nada
+      showToast('No se guardó la fiesta', 'error', 'Tu cuenta no tiene permiso en la base de datos.');
     } else {
-      showToast(esEdicion ? 'Fiesta actualizada 🛠️' : '¡Fiesta publicada! 🎉', 'success');
+      if (guardadoParcial) {
+        showToast(
+          'Fiesta guardada, pero incompleta',
+          'info',
+          'A la base le faltan columnas: no se guardaron dirección, horario de cierre ni promociones.'
+        );
+      } else {
+        showToast(esEdicion ? 'Fiesta actualizada 🛠️' : '¡Fiesta publicada! 🎉', 'success');
+      }
       onVolver();
       router.push('/(tabs)');
     }
@@ -678,11 +695,15 @@ function FormularioFiesta({
     if (!idEdicion) return;
     setModalEliminar(false);
     setEliminando(true);
-    const { error } = await supabase.from('eventos').delete().eq('id', idEdicion);
+    const { data, error } = await supabase
+      .from('eventos')
+      .delete()
+      .eq('id', idEdicion)
+      .select('id');
     setEliminando(false);
 
-    if (error) {
-      showToast('No se pudo eliminar la fiesta.', 'error');
+    if (error || !data?.length) {
+      showToast('No se pudo eliminar la fiesta.', 'error', error?.message);
     } else {
       showToast('Fiesta eliminada del mapa', 'success');
       onVolver();
@@ -856,27 +877,7 @@ function FormularioFiesta({
           </View>
 
           <SectionLabel style={{ marginTop: S.lg }}>Fecha, Hora de Inicio y Fin</SectionLabel>
-          <View style={styles.fechasRow}>
-            <TouchableOpacity style={styles.dateButton} onPress={() => abrirPicker('date')}>
-              <Ionicons name="calendar-outline" size={18} color={colorAcento} />
-              <Text style={T.bodyStrong}>
-                {fechaHora.toLocaleDateString('es-MX', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.dateButton} onPress={() => abrirPicker('time')}>
-              <Ionicons name="time-outline" size={18} color={colorAcento} />
-              <Text style={T.bodyStrong}>
-                {fechaHora.toLocaleTimeString('es-MX', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <SelectorFecha valor={fechaHora} onChange={setFechaHora} color={colorAcento} />
 
           <View style={{ marginTop: S.sm }}>
             <TextInput
@@ -887,16 +888,6 @@ function FormularioFiesta({
               onChangeText={setHoraFin}
             />
           </View>
-
-          {mostrarPicker && (
-            <DateTimePicker
-              value={fechaHora}
-              mode={pickerMode}
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={onChangeFecha}
-              themeVariant="dark"
-            />
-          )}
         </Card>
 
         {/* Precios y Covers Claros */}
@@ -1308,20 +1299,6 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   miniMap: { flex: 1 },
-  fechasRow: { flexDirection: 'row', gap: S.sm },
-  dateButton: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 8,
-    backgroundColor: C.surfaceAlt,
-    borderRadius: R.md,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

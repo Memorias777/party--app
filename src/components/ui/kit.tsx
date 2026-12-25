@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -17,7 +18,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, R, S, T } from '../../constants/design';
+import { C, LETRA, R, S, T } from '../../constants/design';
 import { alpha, textoSobre } from '../../utils/colors';
 
 export const tap = () => Haptics.selectionAsync().catch(() => {});
@@ -126,7 +127,8 @@ export function FiestaGlow({ colores, style, intensity = 0.55 }: { colores: stri
     <LinearGradient
       colors={[alpha(colores[0], intensity), alpha(colores[1] ?? colores[0], intensity * 0.45), 'transparent']}
       start={{ x: 0, y: 0 }}
-      end={{ x: 0.6, y: 1 }}
+      // En pantallas anchas el diagonal se corta de golpe: en web baja derecho
+      end={Platform.OS === 'web' ? { x: 0, y: 1 } : { x: 0.6, y: 1 }}
       style={[StyleSheet.absoluteFill, style]}
       pointerEvents="none"
     />
@@ -153,10 +155,10 @@ export function SectionLabel({ children, style }: { children: string; style?: St
 const styles = StyleSheet.create({
   btn: { height: 52, borderRadius: R.lg, paddingHorizontal: S.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.sm },
   btnSmall: { height: 38, borderRadius: R.md, paddingHorizontal: S.md },
-  btnText: { fontSize: 16, fontWeight: '700' },
+  btnText: { fontSize: 16, fontWeight: '700', ...LETRA },
   card: { backgroundColor: C.surface, borderRadius: R.xl, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 26, borderRadius: R.pill, alignSelf: 'flex-start' },
-  chipText: { fontSize: 12, fontWeight: '700' },
+  chipText: { fontSize: 12, fontWeight: '700', ...LETRA },
   header: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: S.xl, paddingBottom: S.lg, gap: S.md },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', paddingHorizontal: S.xxl, paddingVertical: S.xxxl },

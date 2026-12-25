@@ -48,7 +48,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       Animated.parallel([
         Animated.timing(translateY, { toValue: -150, duration: 250, useNativeDriver: true }),
         Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start(() => setToast(null));
+      ]).start(({ finished }) => {
+        // Un aviso nuevo interrumpe esta animación: no lo borres
+        if (finished) setToast(null);
+      });
     }, 3200);
   }, [translateY, opacity]);
 
@@ -89,6 +92,9 @@ const styles = StyleSheet.create({
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     backgroundColor: C.surfaceAlt,
     borderRadius: R.xl,
     paddingVertical: S.md,

@@ -9,7 +9,6 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../supabase';
@@ -18,6 +17,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { Button, Card, FiestaGlow, SectionLabel, tap } from '../components/ui/kit';
 import { C, R, S, T } from '../constants/design';
 import { alpha } from '../utils/colors';
+import { volver } from '../utils/navegacion';
 
 interface PasswordStrength {
   checks: {
@@ -31,6 +31,21 @@ interface PasswordStrength {
   label: string;
   color: string;
   percent: number;
+}
+
+const ERRORES: Record<string, string> = {
+  invalid_credentials: 'El correo o la contraseña no coinciden.',
+  email_not_confirmed: 'Falta confirmar tu correo. Busca el mensaje que te enviamos.',
+  user_already_exists: 'Ese correo ya tiene cuenta. Inicia sesión.',
+  weak_password: 'Esa contraseña es muy fácil de adivinar. Prueba otra.',
+  over_email_send_rate_limit: 'Se enviaron demasiados correos. Espera unos minutos.',
+  over_request_rate_limit: 'Demasiados intentos. Espera unos minutos.',
+  email_address_invalid: 'Ese correo no es válido.',
+};
+
+function errorEnEspanol(error: { code?: string; name?: string; message: string }) {
+  if (error.name === 'AuthRetryableFetchError') return 'No hay conexión con el servidor. Inténtalo otra vez.';
+  return (error.code && ERRORES[error.code]) || error.message;
 }
 
 export default function LoginScreen() {
@@ -95,13 +110,14 @@ export default function LoginScreen() {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setLoading(false);
 
     if (error) {
-      showToast('Error al entrar', 'error', error.message);
+      showToast('No pudimos entrar', 'error', errorEnEspanol(error));
     } else {
-      router.replace('/(tabs)');
+      // Regresa a la fiesta que estaba viendo, no siempre al mapa
+      volver();
     }
   };
 
@@ -130,11 +146,11 @@ export default function LoginScreen() {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.signUp({ email, password });
+    const { error } = await supabase.auth.signUp({ email: email.trim(), password });
     setLoading(false);
 
     if (error) {
-      showToast('Error en registro', 'error', error.message);
+      showToast('No pudimos crear tu cuenta', 'error', errorEnEspanol(error));
     } else {
       setModalVerifica(true);
     }
@@ -341,7 +357,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   scrollContent: { flexGrow: 1, justifyContent: 'center' },
-  content: { paddingHorizontal: S.xl },
+  content: { paddingHorizontal: S.xl, width: '100%', maxWidth: 480, alignSelf: 'center' },
   logoBadge: {
     width: 76,
     height: 76,
@@ -411,6 +427,7 @@ const styles = StyleSheet.create({
   },
   passwordInput: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: S.lg,
     paddingVertical: 14,
     color: C.text,

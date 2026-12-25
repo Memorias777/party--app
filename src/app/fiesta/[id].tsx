@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -9,7 +8,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -17,10 +15,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { supabase } from '../../../supabase';
 import ConfirmModal from '../../components/ConfirmModal';
 import ImageViewer from '../../components/ImageViewer';
-import { useToast } from '../../components/Toast';
 import {
   Button,
   Card,
@@ -29,374 +25,73 @@ import {
   FiestaGlow,
   IconButton,
   SectionLabel,
-  tap,
 } from '../../components/ui/kit';
 import { C, R, S, T } from '../../constants/design';
-import { isOwnerUser } from '../../utils/admin';
-import { alpha, textoSobre, useColoresFiesta } from '../../utils/colors';
-import { seleccionarYSubirImagen } from '../../utils/uploadImage';
+import { useSalaFiesta } from '../../hooks/useSalaFiesta';
+import { alpha } from '../../utils/colors';
+import { volver } from '../../utils/navegacion';
 
 export default function FiestaDetailScreen() {
-  const { id } = useLocalSearchParams();
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { showToast } = useToast();
-
   const scrollViewRef = useRef<ScrollView>(null);
-  const isScrolledUp = useRef(false);
 
-  const [evento, setEvento] = useState<any>(null);
-  const [cargando, setCargando] = useState(true);
-
-  // Avisos primero: la info oficial de la fiesta es lo principal al entrar
-  const [tabActual, setTabActual] = useState<'general' | 'avisos'>('avisos');
-
-  const [userId, setUserId] = useState<string | null>(null);
-  const [esPropietario, setEsPropietario] = useState(false);
-  const [mensajes, setMensajes] = useState<any[]>([]);
-  const [nuevoMensaje, setNuevoMensaje] = useState('');
-  const [fotoAdjuntaUrl, setFotoAdjuntaUrl] = useState<string | null>(null);
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const [esParticipante, setEsParticipante] = useState(false);
-  const [uniendo, setUniendo] = useState(false);
-  const [modalUnirse, setModalUnirse] = useState(false);
-
-  // Estados para gestión de mensajes (menú contextual, editar, borrar)
-  const [mensajeSeleccionado, setMensajeSeleccionado] = useState<any | null>(null);
-  const [modalMenuMsg, setModalMenuMsg] = useState(false);
-  const [modalEditarMsg, setModalEditarMsg] = useState(false);
-  const [textoEditar, setTextoEditar] = useState('');
-  const [modalConfirmBorrarMsg, setModalConfirmBorrarMsg] = useState(false);
-  const [guardandoEdicion, setGuardandoEdicion] = useState(false);
-
-  // Foto abierta en el visor a pantalla completa (null = cerrado)
-  const [fotoVisor, setFotoVisor] = useState<string | null>(null);
-
-  const coloresFiesta = useColoresFiesta(evento || { id: String(id) });
-  const [colorAcento] = coloresFiesta;
-  const fgSobreAcento = textoSobre(colorAcento);
-
-  useEffect(() => {
-    const iniciarSala = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      let currentUserId: string | null = null;
-      let ownerFlag = false;
-
-      if (user) {
-        currentUserId = user.id;
-        setUserId(currentUserId);
-
-        const { data: perfilData } = await supabase
-          .from('perfiles')
-          .select('es_admin')
-          .eq('id', user.id)
-          .maybeSingle();
-
-        ownerFlag = isOwnerUser(user, perfilData);
-        setEsPropietario(ownerFlag);
-      }
-
-      const { data: eventoData, error: eventoError } = await supabase
-        .from('eventos')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (!eventoError && eventoData) {
-        setEvento(eventoData);
-
-        if (currentUserId) {
-          const { data: participacion } = await supabase
-            .from('participantes')
-            .select('*')
-            .eq('evento_id', id)
-            .eq('perfil_id', currentUserId)
-            .maybeSingle();
-
-          if (participacion || eventoData.creador_id === currentUserId || ownerFlag) {
-            setEsParticipante(true);
-          }
-        }
-      }
-
-      setCargando(false);
-    };
-
-    if (id) iniciarSala();
-  }, [id]);
-
-  // Avisos se cargan para todos (incluso sin login); chat general también es visible
-  useEffect(() => {
-    if (!id) return;
-
-    const fetchMensajes = async () => {
-      const { data } = await supabase
-        .from('mensajes')
-        .select('*')
-        .eq('evento_id', id)
-        .eq('tipo_chat', tabActual)
-        .order('creado_en', { ascending: true });
-
-      if (data) setMensajes(data);
-    };
-
-    fetchMensajes();
-
-    const nombreCanal = `sala_fiesta_${id}_${Date.now()}`;
-
-    const canalChat = supabase
-      .channel(nombreCanal)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'mensajes', filter: `evento_id=eq.${id}` },
-        (payload: any) => {
-          if (payload.eventType === 'INSERT') {
-            const mensajeNuevo = payload.new;
-            if (mensajeNuevo.tipo_chat === tabActual) {
-              setMensajes((prevMensajes) => {
-                if (prevMensajes.some((m) => m.id === mensajeNuevo.id)) return prevMensajes;
-                return [...prevMensajes, mensajeNuevo];
-              });
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            const mensajeEditado = payload.new;
-            setMensajes((prevMensajes) =>
-              prevMensajes.map((m) => (m.id === mensajeEditado.id ? mensajeEditado : m))
-            );
-          } else if (payload.eventType === 'DELETE') {
-            const deletedId = payload.old.id;
-            setMensajes((prevMensajes) => prevMensajes.filter((m) => m.id !== deletedId));
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(canalChat);
-    };
-  }, [id, tabActual]);
-
-  const unirseAFiesta = async () => {
-    if (!userId) {
-      router.push('/login');
-      return;
-    }
-    setUniendo(true);
-
-    const { error } = await supabase.from('participantes').insert([
-      {
-        evento_id: id,
-        perfil_id: userId,
-        es_admin: userId === evento?.creador_id || esPropietario,
-      },
-    ]);
-
-    setUniendo(false);
-
-    if (error) {
-      showToast('Hubo un problema al guardar la fiesta', 'error');
-    } else {
-      setEsParticipante(true);
-      showToast('¡Fiesta guardada en Tus Fiestas! 🥳', 'success');
-    }
-  };
-
-  const handleSubirFotoAviso = async () => {
-    try {
-      setSubiendoFoto(true);
-      const url = await seleccionarYSubirImagen('fotos-fiestas');
-      if (url) {
-        setFotoAdjuntaUrl(url);
-        showToast('Imagen adjuntada 📷', 'success');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Error al seleccionar imagen', 'error');
-    } finally {
-      setSubiendoFoto(false);
-    }
-  };
-
-  const esAdmin = evento?.creador_id === userId || esPropietario;
-
-  const enviarMensaje = async () => {
-    const contenido = nuevoMensaje.trim();
-    const foto = fotoAdjuntaUrl;
-
-    if (!contenido && !foto) return;
-    if (!userId) {
-      router.push('/login');
-      return;
-    }
-
-    if (tabActual === 'avisos' && !esAdmin) {
-      showToast('Solo el administrador puede publicar avisos', 'error');
-      return;
-    }
-
-    setEnviando(true);
-    const { error } = await supabase.from('mensajes').insert([
-      {
-        evento_id: id,
-        perfil_id: userId,
-        tipo_chat: tabActual,
-        contenido: contenido,
-        link_foto: foto || null,
-      },
-    ]);
-
-    setEnviando(false);
-
-    if (error) {
-      showToast('Error al enviar mensaje', 'error', error.message);
-    } else {
-      setNuevoMensaje('');
-      setFotoAdjuntaUrl(null);
-      setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
-    }
-  };
-
-  const handleLongPressMensaje = (msg: any) => {
-    const esMio = msg.perfil_id === userId;
-    if (esMio || esAdmin) {
-      tap();
-      setMensajeSeleccionado(msg);
-      setModalMenuMsg(true);
-    }
-  };
-
-  const abrirModalEditar = () => {
-    if (!mensajeSeleccionado) return;
-    setTextoEditar(mensajeSeleccionado.contenido || '');
-    setModalMenuMsg(false);
-    setModalEditarMsg(true);
-  };
-
-  const guardarEdicionMensaje = async () => {
-    if (!mensajeSeleccionado) return;
-    setGuardandoEdicion(true);
-
-    const { error } = await supabase
-      .from('mensajes')
-      .update({
-        contenido: textoEditar.trim(),
-      })
-      .eq('id', mensajeSeleccionado.id);
-
-    setGuardandoEdicion(false);
-
-    if (error) {
-      showToast('No se pudo editar el mensaje', 'error');
-    } else {
-      showToast('Mensaje actualizado ✏️', 'success');
-      setModalEditarMsg(false);
-      setMensajeSeleccionado(null);
-    }
-  };
-
-  const confirmarBorrarMensaje = () => {
-    setModalMenuMsg(false);
-    setModalConfirmBorrarMsg(true);
-  };
-
-  const borrarMensajeConfirmado = async () => {
-    if (!mensajeSeleccionado) return;
-    setModalConfirmBorrarMsg(false);
-
-    const { error } = await supabase.from('mensajes').delete().eq('id', mensajeSeleccionado.id);
-
-    if (error) {
-      showToast('No se pudo eliminar el mensaje', 'error');
-    } else {
-      showToast('Mensaje eliminado 🗑️', 'success');
-      setMensajeSeleccionado(null);
-    }
-  };
-
-  const abrirFoto = (url?: string) => {
-    if (!url) return;
-    tap();
-    setFotoVisor(url);
-  };
-
-  const abrirEnGoogleMaps = async () => {
-    if (!evento) return;
-    tap();
-    const lat = Number(evento.latitud);
-    const lng = Number(evento.longitud);
-    const label = encodeURIComponent(evento.lugar || evento.titulo || 'Fiesta');
-    const url =
-      !isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)
-        ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
-        : `https://www.google.com/maps/search/?api=1&query=${label}`;
-    try {
-      await Linking.openURL(url);
-    } catch {
-      showToast('No se pudo abrir Google Maps', 'error');
-    }
-  };
-
-  const compartirFiesta = async () => {
-    if (!evento) return;
-    tap();
-    const shareUrl =
-      Platform.OS === 'web' && typeof window !== 'undefined'
-        ? window.location.href
-        : Linking.createURL(`/fiesta/${id}`);
-
-    const fechaStr = formatearFechaEvento(evento.fecha_hora);
-    const mensaje = `🎉 *${evento.titulo}*\n📍 ${evento.lugar}${evento.direccion ? ` (${evento.direccion})` : ''}\n🗓️ ${fechaStr}\n\nMira toda la info, covers y promociones aquí:\n${shareUrl}`;
-
-    try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
-        showToast('Enlace copiado al portapapeles 🔗', 'success');
-        return;
-      }
-      await Share.share({
-        title: evento.titulo,
-        message: mensaje,
-        url: shareUrl,
-      });
-    } catch {
-      showToast('No se pudo compartir el enlace', 'error');
-    }
-  };
-
-  const formatearHora = (timestamp: string) => {
-    if (!timestamp) return '';
-    const fecha = new Date(timestamp);
-    return fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-  };
-
-  const formatearFechaEvento = (fechaISO?: string) => {
-    if (!fechaISO) return '';
-    try {
-      return new Date(fechaISO).toLocaleString('es-MX', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return '';
-    }
-  };
-
-  // Parseo de etapas de cover si info_cover es un JSON
-  const parsearEtapasCover = (info?: string): { precio: string; fechas: string }[] | null => {
-    if (!info || !info.startsWith('[')) return null;
-    try {
-      const arr = JSON.parse(info);
-      return Array.isArray(arr) ? arr : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const puedeEscribirEnTabActual =
-    Boolean(userId) && (tabActual === 'avisos' ? esAdmin : esParticipante);
+  const {
+    evento,
+    cargando,
+    errorCarga,
+    reintentar,
+    tabActual,
+    cambiarTab,
+    userId,
+    esAdmin,
+    mensajes,
+    nuevoMensaje,
+    setNuevoMensaje,
+    fotoAdjuntaUrl,
+    setFotoAdjuntaUrl,
+    subiendoFoto,
+    enviando,
+    esParticipante,
+    uniendo,
+    modalUnirse,
+    setModalUnirse,
+    modalMenuMsg,
+    setModalMenuMsg,
+    modalEditarMsg,
+    setModalEditarMsg,
+    textoEditar,
+    setTextoEditar,
+    modalConfirmBorrarMsg,
+    setModalConfirmBorrarMsg,
+    guardandoEdicion,
+    fotoVisor,
+    setFotoVisor,
+    coloresFiesta,
+    colorAcento,
+    fgSobreAcento,
+    unirseAFiesta,
+    handleSubirFotoAviso,
+    enviarMensaje,
+    handleLongPressMensaje,
+    abrirModalEditar,
+    guardarEdicionMensaje,
+    confirmarBorrarMensaje,
+    borrarMensajeConfirmado,
+    abrirFoto,
+    abrirEnGoogleMaps,
+    compartirFiesta,
+    formatearHora,
+    formatearFechaEvento,
+    puedeEscribirEnTabActual,
+    etapasCover,
+    dinamicasLista,
+    generosLista,
+  } = useSalaFiesta(id, () =>
+    setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100)
+  );
 
   if (cargando) {
     return (
@@ -406,13 +101,26 @@ export default function FiestaDetailScreen() {
     );
   }
 
-  const etapasCover = parsearEtapasCover(evento?.info_cover);
-  const dinamicasLista: string[] = Array.isArray(evento?.dinamicas)
-    ? evento.dinamicas.filter(Boolean)
-    : [];
-  const generosLista: string[] = Array.isArray(evento?.generos)
-    ? evento.generos.filter(Boolean)
-    : [];
+  if (errorCarga && !evento) {
+    const noExiste = errorCarga === 'no-existe';
+    return (
+      <View style={styles.loadingContainer}>
+        <EmptyState
+          icon={noExiste ? 'sad-outline' : 'cloud-offline-outline'}
+          title={noExiste ? 'Esta fiesta ya no existe' : 'No pudimos cargar la fiesta'}
+          message={
+            noExiste ? 'Puede que la hayan cancelado o que el enlace esté mal.' : 'Revisa tu internet e inténtalo otra vez.'
+          }
+          action={
+            <Button
+              title={noExiste ? 'Ver el mapa' : 'Reintentar'}
+              onPress={noExiste ? () => router.replace('/') : reintentar}
+            />
+          }
+        />
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -426,7 +134,7 @@ export default function FiestaDetailScreen() {
       <View style={[styles.header, { paddingTop: insets.top + S.sm }]}>
         <FiestaGlow colores={coloresFiesta} intensity={0.65} />
 
-        <IconButton name="chevron-down" onPress={() => router.back()} bg={alpha(C.bg, 0.55)} />
+        <IconButton name="chevron-down" onPress={volver} bg={alpha(C.bg, 0.55)} />
 
         <View style={styles.headerTitleContainer}>
           {evento?.link_logo ? (
@@ -468,12 +176,6 @@ export default function FiestaDetailScreen() {
         ref={scrollViewRef}
         style={styles.body}
         contentContainerStyle={{ paddingBottom: S.xxl }}
-        scrollEventThrottle={16}
-        onScroll={(event) => {
-          const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-          const distanciaAlFondo = contentSize.height - layoutMeasurement.height - contentOffset.y;
-          isScrolledUp.current = distanciaAlFondo > 100;
-        }}
       >
         {/* 1. FICHA PRINCIPAL DEL EVENTO */}
         <Card style={[styles.fichaCard, { borderColor: alpha(colorAcento, 0.4) }]}>
@@ -681,10 +383,7 @@ export default function FiestaDetailScreen() {
                 styles.tab,
                 tabActual === 'avisos' && { backgroundColor: colorAcento },
               ]}
-              onPress={() => {
-                tap();
-                setTabActual('avisos');
-              }}
+              onPress={() => cambiarTab('avisos')}
             >
               <Ionicons
                 name="megaphone"
@@ -706,10 +405,7 @@ export default function FiestaDetailScreen() {
                 styles.tab,
                 tabActual === 'general' && { backgroundColor: colorAcento },
               ]}
-              onPress={() => {
-                tap();
-                setTabActual('general');
-              }}
+              onPress={() => cambiarTab('general')}
             >
               <Ionicons
                 name="chatbubbles"

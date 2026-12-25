@@ -172,6 +172,14 @@ export default function PerfilScreen() {
     }
   };
 
+  const cancelarEdicion = () => {
+    setEditando(false);
+    setNombre(perfil?.nombre || '');
+    setEdad(perfil?.edad != null ? String(perfil.edad) : '');
+    setBio(perfil?.bio || '');
+    setAvatarSeleccionado(perfil?.avatar_url || '🥳');
+  };
+
   const cerrarSesion = async () => {
     const { error } = await supabase.auth.signOut();
     setModalLogout(false);
@@ -241,7 +249,7 @@ export default function PerfilScreen() {
         <ScreenHeader
           title="Editar Perfil"
           subtitle="Personaliza tu cuenta"
-          right={perfil ? <IconButton name="close" onPress={() => setEditando(false)} /> : undefined}
+          right={perfil ? <IconButton name="close" onPress={cancelarEdicion} /> : undefined}
         />
 
         <ScrollView
@@ -318,13 +326,7 @@ export default function PerfilScreen() {
               <Button
                 title="Cancelar"
                 variant="secondary"
-                onPress={() => {
-                  setEditando(false);
-                  setNombre(perfil.nombre || '');
-                  setEdad(perfil.edad != null ? String(perfil.edad) : '');
-                  setBio(perfil.bio || '');
-                  setAvatarSeleccionado(perfil.avatar_url || '🥳');
-                }}
+                onPress={cancelarEdicion}
               />
             )}
           </View>

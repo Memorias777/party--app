@@ -21,6 +21,7 @@ export default function EliminarCuentaScreen() {
   const [procesando, setProcesando] = useState(false);
   const [eliminadaExito, setEliminadaExito] = useState(false);
   const [modalConfirmar, setModalConfirmar] = useState(false);
+  const [faltaCorreo, setFaltaCorreo] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -58,19 +59,35 @@ export default function EliminarCuentaScreen() {
     setProcesando(true);
 
     try {
-      // 1. Borramos mensajes, participaciones y perfil del usuario en Supabase
-      await supabase.from('mensajes').delete().eq('perfil_id', userId);
-      await supabase.from('participantes').delete().eq('perfil_id', userId);
-      await supabase.from('perfiles').delete().eq('id', userId);
+      // 1. Mensajes, participaciones y perfil. Supabase no lanza excepciones: hay que revisar cada error
+      const resultados = [
+        await supabase.from('mensajes').delete().eq('perfil_id', userId),
+        await supabase.from('participantes').delete().eq('perfil_id', userId),
+        await supabase.from('perfiles').delete().eq('id', userId),
+      ];
+      const fallo = resultados.find((r) => r.error)?.error;
+      if (fallo) throw fallo;
 
-      // 2. Si existe una función RPC delete_user en Supabase, la invocamos (opcional)
-      await supabase.rpc('delete_user');
+      // 2. El registro de acceso (correo) solo lo puede borrar la función delete_user de Supabase
+      const { error: errorCuenta } = await supabase.rpc('delete_user');
 
-      // 3. Cerramos sesión definitivamente
-      await supabase.auth.signOut();
+      if (errorCuenta) {
+        console.warn('delete_user falló:', errorCuenta);
+        setFaltaCorreo(true);
+        showToast(
+          'Borramos tus datos, pero falta tu correo',
+          'error',
+          'Pide la baja del registro de acceso con la opción 2.'
+        );
+        return;
+      }
+
+      // 3. La cuenta ya no existe: basta con limpiar la sesión de este dispositivo
+      await supabase.auth.signOut({ scope: 'local' });
 
       setUserId(null);
       setUserEmail(null);
+      setFaltaCorreo(false);
       setEliminadaExito(true);
       showToast('Tus datos y cuenta han sido eliminados', 'success');
     } catch (err: any) {
@@ -191,6 +208,13 @@ export default function EliminarCuentaScreen() {
                 onPress={iniciarSesionParaBorrar}
               />
             </View>
+          )}
+
+          {faltaCorreo && (
+            <Text style={[T.bodyStrong, { color: C.warning }]}>
+              Tus datos ya se borraron, pero tu correo de acceso sigue registrado. Usa la opción 2 para
+              terminar la baja.
+            </Text>
           )}
 
           <View style={styles.divider} />

@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../../supabase';
 import { useColoresFiesta, alpha } from '../../utils/colors';
-import { Card, Chip, EmptyState, FiestaGlow, ScreenHeader } from '../../components/ui/kit';
+import { Button, Card, Chip, EmptyState, FiestaGlow, ScreenHeader } from '../../components/ui/kit';
 import { C, R, S, T } from '../../constants/design';
 
 function FiestaTicketCard({ item, onPress }: { item: any; onPress: () => void }) {
@@ -95,17 +95,21 @@ export default function ChatsScreen() {
   const insets = useSafeAreaInsets();
   const [misFiestas, setMisFiestas] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(false);
+  const [conSesion, setConSesion] = useState(false);
 
   const cargarMisFiestas = useCallback(async () => {
     setCargando(true);
     const { data: { user } } = await supabase.auth.getUser();
+    setConSesion(Boolean(user));
     if (!user) {
+      setError(false);
       setCargando(false);
       setMisFiestas([]);
       return;
     }
 
-    const { data } = await supabase
+    const { data, error: errorCarga } = await supabase
       .from('participantes')
       .select(`
         evento_id,
@@ -116,6 +120,7 @@ export default function ChatsScreen() {
       `)
       .eq('perfil_id', user.id);
 
+    setError(Boolean(errorCarga));
     if (data) {
       const fiestasFormateadas = data
         .map((participacion: any) => participacion.eventos || participacion.evento)
@@ -145,8 +150,27 @@ export default function ChatsScreen() {
         <View style={styles.centerContent}>
           <EmptyState
             icon="sparkles-outline"
-            title="Aún no te has unido a ninguna fiesta"
-            message="Explora el mapa y únete a un evento para ver sus avisos y chatear."
+            title={
+              error
+                ? 'No pudimos cargar tus fiestas'
+                : conSesion
+                ? 'Aún no te has unido a ninguna fiesta'
+                : 'Inicia sesión para ver tus fiestas'
+            }
+            message={
+              error
+                ? 'Revisa tu internet e inténtalo otra vez.'
+                : 'Explora el mapa y únete a un evento para ver sus avisos y chatear.'
+            }
+            action={
+              error ? (
+                <Button title="Reintentar" onPress={cargarMisFiestas} />
+              ) : conSesion ? (
+                <Button title="Ver el mapa" onPress={() => router.push('/')} />
+              ) : (
+                <Button title="Iniciar sesión" onPress={() => router.push('/login')} />
+              )
+            }
           />
         </View>
       ) : (
@@ -157,7 +181,7 @@ export default function ChatsScreen() {
             item ? (
               <FiestaTicketCard
                 item={item}
-                onPress={() => router.push(`../fiesta/${item.id}`)}
+                onPress={() => router.push(`/fiesta/${item.id}`)}
               />
             ) : null
           }
