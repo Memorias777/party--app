@@ -12,7 +12,8 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://aljiwhkypmyqsyytqhxt.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl"
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl",
+        "EXPO_PUBLIC_WEB_URL": "https://memorias777.github.io/party--app"
       }
     },
     "preview": {
@@ -22,14 +23,16 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://aljiwhkypmyqsyytqhxt.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl"
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl",
+        "EXPO_PUBLIC_WEB_URL": "https://memorias777.github.io/party--app"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://aljiwhkypmyqsyytqhxt.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl"
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wOPVfmBpKJYjDk6CetaMOw_O5O-adKl",
+        "EXPO_PUBLIC_WEB_URL": "https://memorias777.github.io/party--app"
       }
     }
   },

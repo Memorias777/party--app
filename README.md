@@ -19,11 +19,10 @@ Después de cualquier cambio corre `npm run check`: revisa tipos y corre las pru
 
 ### Publicar la web
 
-`npm run build:web` genera la carpeta `dist/`. El hosting debe servir `/fiesta/lo-que-sea` con el
-archivo `dist/fiesta/[id].html`; si no, los enlaces compartidos dan 404.
+Se publica sola en <https://memorias777.github.io/party--app> cada vez que algo entra a `main`
+(ver `.github/workflows/web.yml`). Si `npm run check` falla, no se publica y queda la versión anterior.
 
-Cuando tengas la dirección final, ponla en `.env` y en `eas.json` como `EXPO_PUBLIC_WEB_URL`. Así los
-enlaces que se comparten desde la app se abren en el navegador aunque la persona no tenga la app.
+En Settings > Pages, "Source" debe estar en **GitHub Actions**.
 
 El mapa web usa MapLibre, OpenFreeMap y relieve de AWS. Es gratis y no lleva API key.
 
