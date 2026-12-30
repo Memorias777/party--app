@@ -4,6 +4,7 @@ import {
   agruparEventosPorLugar,
   filtrarEventos,
   parsearEtapasCover,
+  precioCorto,
   textoCover,
   type Evento,
   type Filtros,
@@ -76,4 +77,15 @@ test('textos de cover', () => {
   assert.equal(parsearEtapasCover('[{"precio":"","fechas":""}]'), null);
   assert.equal(parsearEtapasCover('[mal'), null);
   assert.equal(parsearEtapasCover('[{"precio":"80","fechas":"Antes de 11"}]')?.length, 1);
+});
+
+test('precio de las tarjetas y filtro de entrada libre', () => {
+  const libre = fiesta({ tiene_cover: true, info_cover: 'Sin Cover' });
+  const etapas = fiesta({ tiene_cover: true, info_cover: '[{"precio":"200"},{"precio":"150"}]' });
+  assert.equal(precioCorto(libre), 'Entrada libre');
+  assert.equal(precioCorto(etapas), 'Desde $150');
+  assert.equal(precioCorto(fiesta({ tiene_cover: true, info_cover: '150' })), '$150');
+  assert.equal(precioCorto(fiesta({ tiene_cover: true, info_cover: '200', precio_preventa: '100' })), 'Desde $100');
+  assert.equal(precioCorto(fiesta({ tiene_cover: true, info_cover: '[]' })), 'Con cover');
+  assert.deepEqual(filtrarEventos([libre, etapas], f({ soloEntradaLibre: true })), [libre]);
 });

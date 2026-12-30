@@ -46,6 +46,8 @@ export interface Filtros {
   tipo: FiltroTipo;
   soloByob: boolean;
   soloConCover: boolean;
+  /** Solo la web lo usa por ahora */
+  soloEntradaLibre?: boolean;
 }
 
 export const TIPOS: FiltroTipo[] = ['todos', 'Antro', 'Callejoneada', 'Norteño'];
@@ -65,7 +67,7 @@ export const HORAS_VISIBLE_DESPUES = 5;
 /** La "noche" termina a las 6 AM: a la 1 AM del sábado, la fiesta del viernes sigue siendo "hoy". */
 const HORA_CAMBIO_DE_DIA = 6;
 
-function diaDeFiesta(fecha: Date): Date {
+export function diaDeFiesta(fecha: Date): Date {
   const d = new Date(fecha);
   if (d.getHours() < HORA_CAMBIO_DE_DIA) d.setDate(d.getDate() - 1);
   d.setHours(0, 0, 0, 0);
@@ -114,6 +116,7 @@ export function filtrarEventos(eventos: Evento[], f: Filtros, ahora = new Date()
     if (f.tipo !== 'todos' && ev.tipo_fiesta !== f.tipo) return false;
     if (f.soloByob && !ev.es_byob) return false;
     if (f.soloConCover && !ev.tiene_cover) return false;
+    if (f.soloEntradaLibre && !esEntradaLibre(ev)) return false;
     return true;
   });
 }
@@ -159,6 +162,24 @@ export function parsearEtapasCover(info?: string | null): EtapaCover[] | null {
   } catch {
     return null;
   }
+}
+
+type Precio = Pick<Evento, 'tiene_cover' | 'info_cover' | 'precio_preventa'>;
+
+export const esEntradaLibre = (ev: Precio) =>
+  !ev.tiene_cover || !ev.info_cover || ev.info_cover === 'Sin Cover';
+
+/** Lo mínimo para una tarjeta: "Entrada libre", "$150" o "Desde $100". */
+export function precioCorto(ev: Precio): string {
+  if (esEntradaLibre(ev)) return 'Entrada libre';
+  const etapas = parsearEtapasCover(ev.info_cover);
+  if (etapas) {
+    const precios = etapas.map((e) => Number(e.precio)).filter(Number.isFinite);
+    if (!precios.length) return 'Con cover';
+    return precios.length > 1 ? `Desde $${Math.min(...precios)}` : `$${precios[0]}`;
+  }
+  if (ev.info_cover!.startsWith('[')) return 'Con cover';
+  return ev.precio_preventa ? `Desde $${ev.precio_preventa}` : `$${ev.info_cover}`;
 }
 
 export function textoCover(

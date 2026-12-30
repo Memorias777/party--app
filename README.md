@@ -24,7 +24,7 @@ Se publica sola en <https://memorias777.github.io/party--app> cada vez que algo 
 
 En Settings > Pages, "Source" debe estar en **GitHub Actions**.
 
-El mapa web usa MapLibre, OpenFreeMap y relieve de AWS. Es gratis y no lleva API key.
+El mapa web usa MapLibre y OpenFreeMap. Es gratis y no lleva API key.
 
 ---
 

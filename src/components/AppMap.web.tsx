@@ -5,7 +5,7 @@ import { C } from '../constants/design';
 import { crearMapa } from '../web/mapa';
 
 // Versión web de react-native-maps con lo mínimo que usa el formulario de
-// "crear": tocar para poner un pin. El mapa principal es src/web/MapaNoche.tsx.
+// "crear": tocar para poner un pin. El mapa principal es src/web/Mapa.tsx.
 
 const MapaContext = createContext<{ mapa: any; maplibregl: any } | null>(null);
 

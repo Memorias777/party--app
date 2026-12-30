@@ -3,18 +3,17 @@ import Head from 'expo-router/head';
 import { type ReactNode, useEffect, useState } from 'react';
 import ConfirmModal from '../../components/ConfirmModal';
 import { useSalaFiesta } from '../../hooks/useSalaFiesta';
-import { textoSobre } from '../../utils/colors';
-import { coordenadasDe } from '../../utils/fiestas';
+import { coordenadasDe, esEntradaLibre, precioCorto } from '../../utils/fiestas';
 import Barra from '../../web/Barra';
-import { Talon, horaDe } from '../../web/Boleto';
 import Icono from '../../web/Icono';
-import MapaNoche from '../../web/MapaNoche';
+import Mapa from '../../web/Mapa';
+import { cuandoEs, horaDe, neonDe } from '../../web/Tarjeta';
 
 export default function FiestaWeb() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const sala = useSalaFiesta(id);
-  const { evento, coloresFiesta, colorAcento } = sala;
+  const { evento } = sala;
   const [fotoAbierta, setFotoAbierta] = useState(false);
 
   const { fotoVisor, setFotoVisor } = sala;
@@ -43,7 +42,7 @@ export default function FiestaWeb() {
               </p>
               {noExiste ? (
                 <Link href="/" className="boton">
-                  Ver el mapa
+                  Ver fiestas
                 </Link>
               ) : (
                 <button type="button" className="boton" onClick={sala.reintentar}>
@@ -58,12 +57,9 @@ export default function FiestaWeb() {
   }
 
   const coords = coordenadasDe(evento);
-  const sinCover = !evento.tiene_cover || !evento.info_cover || evento.info_cover === 'Sin Cover';
-  const estilo = {
-    ['--fiesta' as any]: colorAcento,
-    ['--fiesta-2' as any]: coloresFiesta[1],
-    ['--sobre-fiesta' as any]: textoSobre(colorAcento),
-  };
+  const sinCover = esEntradaLibre(evento);
+  const neon = neonDe(evento.fecha_hora);
+  const estilo = { ['--neon' as any]: neon };
 
   return (
     <div className="pagina" style={estilo}>
@@ -73,29 +69,56 @@ export default function FiestaWeb() {
       <Barra />
 
       <main>
-        <section className="cartel">
-          <div className="cartel-texto">
-            <p className="cartel-lugar">{[evento.tipo_fiesta, evento.lugar].filter(Boolean).join(' en ')}</p>
-            <h1>{evento.titulo}</h1>
-            <p className="cartel-fecha">
-              {sala.formatearFechaEvento(evento.fecha_hora)}
-              {evento.hora_fin ? `, hasta ${evento.hora_fin}` : ''}
-            </p>
-          </div>
+        <section className="portada">
           {evento.link_logo ? (
             <button
               type="button"
-              className="cartel-logo"
+              className="portada-foto"
               onClick={() => setFotoAbierta(true)}
-              aria-label="Ver el logo en grande"
+              aria-label="Ver la imagen en grande"
             >
-              <img src={evento.link_logo} alt={`Logo de ${evento.titulo}`} />
+              <img src={evento.link_logo} alt={`Imagen de ${evento.titulo}`} />
             </button>
           ) : (
-            <span className="cartel-emoji" aria-hidden>
-              {evento.emoji || '🥳'}
+            <span className="portada-foto portada-emoji" aria-hidden>
+              {evento.emoji || '🎉'}
             </span>
           )}
+          <div className="portada-texto">
+            <b className="dia">{cuandoEs(evento.fecha_hora)}</b>
+            <h1>{evento.titulo}</h1>
+            <ul className="datos">
+              <li>
+                <Icono name="time" size={20} /> {horaDe(evento.fecha_hora)}
+                {evento.hora_fin ? ` a ${evento.hora_fin}` : ''}
+              </li>
+              <li>
+                <Icono name="location" size={20} /> {evento.lugar}
+              </li>
+              <li>
+                <Icono name="pricetag" size={20} /> {precioCorto(evento)}
+              </li>
+            </ul>
+            <div className="acciones">
+              {sala.esParticipante ? (
+                <p className="guardada">
+                  <Icono name="checkmark-circle" size={18} /> En tus fiestas
+                </p>
+              ) : (
+                <button type="button" className="boton" disabled={sala.uniendo} onClick={sala.unirseAFiesta}>
+                  Guardar en mis fiestas
+                </button>
+              )}
+              <button type="button" className="boton boton-2" onClick={sala.compartirFiesta}>
+                Copiar enlace
+              </button>
+              {sala.esAdmin && (
+                <Link href={{ pathname: '/crear', params: { id } }} className="boton boton-2">
+                  Editar fiesta
+                </Link>
+              )}
+            </div>
+          </div>
         </section>
 
         <div className="columnas">
@@ -104,7 +127,7 @@ export default function FiestaWeb() {
 
             {(sala.dinamicasLista.length > 0 || evento.es_byob) && (
               <section>
-                <h2>Promos de la noche</h2>
+                <h2>Promos</h2>
                 <ul className="promos">
                   {sala.dinamicasLista.map((d) => (
                     <li key={d}>{d}</li>
@@ -215,14 +238,7 @@ export default function FiestaWeb() {
           </div>
 
           <aside className="lateral">
-            <div className="lateral-fila">
-              <Talon iso={evento.fecha_hora} color={colorAcento} />
-              <div>
-                <strong>{horaDe(evento.fecha_hora)}</strong>
-                {evento.hora_fin && <p>Cierra {evento.hora_fin}</p>}
-              </div>
-            </div>
-
+            <h2>Detalles</h2>
             <dl>
               {sinCover ? (
                 <div>
@@ -250,6 +266,12 @@ export default function FiestaWeb() {
                   </div>
                 </>
               )}
+              {evento.tipo_fiesta && (
+                <div>
+                  <dt>Tipo</dt>
+                  <dd>{evento.tipo_fiesta}</dd>
+                </div>
+              )}
               <div>
                 <dt>Edad</dt>
                 <dd>{evento.solo_mayores ? '+18 con INE' : 'Todas las edades'}</dd>
@@ -268,37 +290,17 @@ export default function FiestaWeb() {
               )}
             </dl>
 
-            <div className="acciones">
-              {sala.esParticipante ? (
-                <p className="guardada">
-                  <Icono name="checkmark-circle" size={18} /> En tus fiestas
-                </p>
-              ) : (
-                <button type="button" className="boton" disabled={sala.uniendo} onClick={sala.unirseAFiesta}>
-                  Guardar en mis fiestas
-                </button>
-              )}
-              <button type="button" className="boton boton-2" onClick={sala.compartirFiesta}>
-                Copiar enlace
-              </button>
-              {sala.esAdmin && (
-                <Link href={{ pathname: '/crear', params: { id } }} className="boton boton-2">
-                  Editar fiesta
-                </Link>
-              )}
-            </div>
-
             {coords && (
               <div className="lateral-mapa">
-                <MapaNoche
+                <Mapa
                   centro={[coords.longitud, coords.latitud]}
-                  zoom={15.5}
+                  zoom={15}
                   pines={[
                     {
                       key: 'aqui',
                       lat: coords.latitud,
                       lng: coords.longitud,
-                      color: colorAcento,
+                      color: neon,
                       etiqueta: evento.lugar,
                       emoji: evento.emoji || '🎉',
                       logo: evento.link_logo,

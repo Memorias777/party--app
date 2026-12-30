@@ -18,27 +18,23 @@ interface Props {
   seleccion?: string | null;
   onPin?: (key: string) => void;
   onFondo?: () => void;
-  /** Mapa completo con cerros en 3D, o recuadro plano y ligero */
-  relieve?: boolean;
+  /** Pin que se agranda sin mover el mapa */
+  resaltado?: string | null;
+  /** Con centro: recuadro fijo. Sin centro: mapa completo que encuadra todos los pines */
   centro?: [number, number];
   zoom?: number;
 }
 
-/** Cada fiesta es un farol encendido sobre la ciudad. */
-function Farol({ pin, activo }: { pin: Pin; activo: boolean }) {
+function Chinche({ pin, activo }: { pin: Pin; activo: boolean }) {
   return (
-    <span className={`farol${activo ? ' farol-activo' : ''}`} style={{ ['--luz' as any]: pin.color }}>
-      <span className="farol-charco" />
-      <span className="farol-poste" />
-      <span className="farol-cabeza">
-        {pin.logo ? <img src={pin.logo} alt="" /> : pin.emoji}
-        {(pin.cantidad ?? 1) > 1 && <b>{pin.cantidad}</b>}
-      </span>
+    <span className={`chinche${activo ? ' chinche-activa' : ''}`} style={{ ['--neon' as any]: pin.color }}>
+      <span className="chinche-cabeza">{pin.logo ? <img src={pin.logo} alt="" /> : pin.emoji}</span>
+      {(pin.cantidad ?? 1) > 1 && <b>{pin.cantidad}</b>}
     </span>
   );
 }
 
-export default function MapaNoche({ pines, seleccion, onPin, onFondo, relieve = false, centro, zoom }: Props) {
+export default function Mapa({ pines, seleccion, resaltado, onPin, onFondo, centro, zoom }: Props) {
   const caja = useRef<HTMLDivElement>(null);
   const [ctx, setCtx] = useState<{ mapa: any; maplibregl: any } | null>(null);
   const [fallo, setFallo] = useState(false);
@@ -49,16 +45,16 @@ export default function MapaNoche({ pines, seleccion, onPin, onFondo, relieve = 
     eventos.current = { onPin, onFondo };
   });
 
-  const inicial = useRef({ relieve, centro, zoom });
+  const inicial = useRef({ centro, zoom });
   useEffect(() => {
     let vivo = true;
     let mapa: any;
     const op = inicial.current;
-    crearMapa(caja.current!, { ...op, cooperativo: !op.relieve })
+    crearMapa(caja.current!, { ...op, cooperativo: !!op.centro })
       .then((r) => {
         if (!vivo) return r.mapa.remove();
         mapa = r.mapa;
-        mapa.addControl(new r.maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+        mapa.addControl(new r.maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
         mapa.on('click', () => eventos.current.onFondo?.());
         // En pantallas chicas los créditos arrancan plegados en el botón (i)
         if (caja.current!.clientWidth < 640) {
@@ -90,13 +86,13 @@ export default function MapaNoche({ pines, seleccion, onPin, onFondo, relieve = 
     const nuevos: Record<string, HTMLElement> = {};
     const marcadores = pinesRef.current.map((p) => {
       const el = document.createElement(eventos.current.onPin ? 'button' : 'div');
-      el.className = 'farol-ancla';
+      el.className = 'chinche-ancla';
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         eventos.current.onPin?.(p.key);
       });
       nuevos[p.key] = el;
-      const m = new ctx.maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.55' })
+      const m = new ctx.maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([p.lng, p.lat])
         .addTo(ctx.mapa);
       // MapLibre pone su propia etiqueta en inglés al agregarlo
@@ -104,15 +100,20 @@ export default function MapaNoche({ pines, seleccion, onPin, onFondo, relieve = 
       return m;
     });
     setNodos(nuevos);
+    if (!inicial.current.centro && pinesRef.current.length) {
+      const limites = new ctx.maplibregl.LngLatBounds();
+      pinesRef.current.forEach((p) => limites.extend([p.lng, p.lat]));
+      ctx.mapa.fitBounds(limites, { padding: 90, maxZoom: 14.5, animate: false });
+    }
     return () => marcadores.forEach((m) => m.remove());
   }, [ctx, firma]);
 
   useEffect(() => {
     const p = seleccion && pinesRef.current.find((x) => x.key === seleccion);
     if (!ctx || !p) return;
-    const vista = { center: [p.lng, p.lat], zoom: 16.4, pitch: 62 };
+    const vista = { center: [p.lng, p.lat], zoom: 15.5 };
     if (sinAnimaciones()) ctx.mapa.jumpTo(vista);
-    else ctx.mapa.flyTo({ ...vista, bearing: ctx.mapa.getBearing() + 35, duration: 2200 });
+    else ctx.mapa.easeTo({ ...vista, duration: 600 });
   }, [ctx, seleccion]);
 
   return (
@@ -120,7 +121,7 @@ export default function MapaNoche({ pines, seleccion, onPin, onFondo, relieve = 
       <div ref={caja} className="mapa-lienzo" />
       {fallo && <p className="mapa-fallo">El mapa no pudo abrir en este navegador.</p>}
       {pines.map((p) =>
-        nodos[p.key] ? createPortal(<Farol pin={p} activo={p.key === seleccion} />, nodos[p.key], p.key) : null
+        nodos[p.key] ? createPortal(<Chinche pin={p} activo={p.key === seleccion || p.key === resaltado} />, nodos[p.key], p.key) : null
       )}
     </div>
   );

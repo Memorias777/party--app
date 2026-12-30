@@ -2,7 +2,7 @@ import { Link, usePathname } from 'expo-router';
 import Icono from './Icono';
 
 const LIGAS = [
-  { href: '/', texto: 'Mapa', icono: 'map' },
+  { href: '/', texto: 'Fiestas', icono: 'sparkles' },
   { href: '/chats', texto: 'Mis fiestas', icono: 'ticket' },
   { href: '/historial', texto: 'Historial', icono: 'time' },
   { href: '/perfil', texto: 'Perfil', icono: 'person' },
@@ -13,8 +13,8 @@ export default function Barra() {
   const ruta = usePathname();
   return (
     <header className="barra">
-      <Link href="/" className="marca" aria-label="party!, ir al mapa">
-        party!
+      <Link href="/" className="marca" aria-label="party!, ir al inicio">
+        party<span>!</span>
       </Link>
       <nav className="ligas" aria-label="Principal">
         {LIGAS.map((l) => {

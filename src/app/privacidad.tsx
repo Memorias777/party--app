@@ -66,8 +66,7 @@ export default function PrivacidadScreen() {
             cifrada.{'\n'}
             • <Text style={T.bodyStrong}>Google Maps SDK:</Text> Utilizado para mostrar la ubicación de los
             eventos en el mapa de la app.{'\n'}
-            • <Text style={T.bodyStrong}>OpenFreeMap y Amazon Web Services:</Text> Sirven las calles y el
-            relieve del mapa en la versión web.
+            • <Text style={T.bodyStrong}>OpenFreeMap:</Text> Sirve las calles del mapa en la versión web.
           </Text>
 
           <SectionLabel style={styles.section}>4. Eliminación de cuenta y datos</SectionLabel>

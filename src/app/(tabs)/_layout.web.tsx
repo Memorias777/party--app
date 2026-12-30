@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 import Barra from '../../web/Barra';
 
-const FONDO = '#170E1C';
+const FONDO = '#0B0B10';
 
 // Mismas pestañas que la app, pero con la navegación propia de la web
 export default function TabLayoutWeb() {
@@ -16,7 +16,7 @@ export default function TabLayoutWeb() {
           sceneStyle: { backgroundColor: FONDO, width: '100%', maxWidth: 820, marginHorizontal: 'auto' },
         }}
       >
-        <Tabs.Screen name="index" options={{ title: 'Mapa', sceneStyle: { backgroundColor: FONDO } }} />
+        <Tabs.Screen name="index" options={{ title: 'Fiestas', sceneStyle: { backgroundColor: FONDO } }} />
         <Tabs.Screen name="chats" options={{ title: 'Mis fiestas' }} />
         <Tabs.Screen name="historial" options={{ title: 'Historial' }} />
         <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
